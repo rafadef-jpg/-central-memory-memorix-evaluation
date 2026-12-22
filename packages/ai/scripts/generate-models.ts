@@ -239,6 +239,11 @@ function isGoogleThinkingApi(model: Model<any>): boolean {
 	return model.api === "google-generative-ai" || model.api === "google-vertex";
 }
 
+/** Claude Opus 5.6 rejects `thinking: {type: "disabled"}`. */
+function isAlwaysThinkingModel(modelId: string): boolean {
+	return modelId.includes("opus-5-6") || modelId.includes("opus-5.6");
+}
+
 function isAnthropicAdaptiveThinkingModel(modelId: string): boolean {
 	return (
 		modelId.includes("opus-4-6") ||
@@ -247,6 +252,7 @@ function isAnthropicAdaptiveThinkingModel(modelId: string): boolean {
 		modelId.includes("opus-4.7") ||
 		modelId.includes("opus-4-8") ||
 		modelId.includes("opus-4.8") ||
+		isAlwaysThinkingModel(modelId) ||
 		modelId.includes("sonnet-4-6") ||
 		modelId.includes("sonnet-4.6")
 	);
@@ -254,7 +260,7 @@ function isAnthropicAdaptiveThinkingModel(modelId: string): boolean {
 
 function isAnthropicTemperatureUnsupportedModel(modelId: string): boolean {
 	const id = modelId.toLowerCase();
-	return id.includes("opus-4-7") || id.includes("opus-4.7") || id.includes("opus-4-8") || id.includes("opus-4.8");
+	return id.includes("opus-4-7") || id.includes("opus-4.7") || id.includes("opus-4-8") || id.includes("opus-4.8") || isAlwaysThinkingModel(id);
 }
 
 function mergeAnthropicMessagesCompat(model: Model<Api>, compat: AnthropicMessagesCompat): void {
@@ -309,6 +315,9 @@ function applyThinkingLevelMetadata(model: Model<any>): void {
 		model.id.includes("opus-4.8")
 	) {
 		mergeThinkingLevelMap(model, { xhigh: "xhigh" });
+	}
+	if (model.api === "anthropic-messages" && isAlwaysThinkingModel(model.id)) {
+		mergeThinkingLevelMap(model, { off: null, xhigh: "xhigh" });
 	}
 	if (model.api === "anthropic-messages" && isAnthropicAdaptiveThinkingModel(model.id)) {
 		mergeAnthropicMessagesCompat(model, { forceAdaptiveThinking: true });
@@ -1514,6 +1523,27 @@ async function generateModels() {
 				output: 25,
 				cacheRead: 0.5,
 				cacheWrite: 6.25,
+			},
+			contextWindow: 1000000,
+			maxTokens: 128000,
+		});
+	}
+
+	// Add missing Claude Opus 5.6
+	if (!allModels.some(m => m.provider === "anthropic" && m.id === "claude-opus-5-6")) {
+		allModels.push({
+			id: "claude-opus-5-6",
+			name: "Claude Opus 5.6",
+			api: "anthropic-messages",
+			baseUrl: "https://api.anthropic.com",
+			provider: "anthropic",
+			reasoning: true,
+			input: ["text", "image"],
+			cost: {
+				input: 4,
+				output: 20,
+				cacheRead: 0.2,
+				cacheWrite: 5,
 			},
 			contextWindow: 1000000,
 			maxTokens: 128000,

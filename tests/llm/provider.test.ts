@@ -384,3 +384,53 @@ describe('OpenAI-compatible ordinary and streaming calls', () => {
     expect(events.some((event) => event.type === 'text' && event.content === 'ok')).toBe(true);
   });
 });
+
+describe('Claude Opus 5.6 requests', () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+    setLLMConfig(null);
+    vi.restoreAllMocks();
+  });
+
+  function mockAnthropic(model: string, reply: unknown) {
+    setLLMConfig({ provider: 'anthropic', apiKey: 'test-key', model, baseUrl: 'https://api.anthropic.com/v1' });
+    const bodies: Array<Record<string, unknown>> = [];
+    globalThis.fetch = vi.fn(async (_input, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      return new Response(JSON.stringify(reply), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    return bodies;
+  }
+
+  const reply = {
+    content: [{ type: 'thinking', thinking: '', signature: 'sig' }, { type: 'text', text: 'ok' }],
+    stop_reason: 'end_turn',
+  };
+
+  it('omits temperature, leaves room for thinking and reads text after a thinking block', async () => {
+    const bodies = mockAnthropic('claude-opus-5-6', reply);
+
+    expect((await callLLM('system', 'user')).content).toBe('ok');
+    expect((await callLLMWithTools([{ role: 'user', content: 'Hi' }], [])).content).toBe('ok');
+    for await (const _event of callLLMWithToolsStream([{ role: 'user', content: 'Hi' }], [])) { /* drain */ }
+
+    expect(bodies).toHaveLength(3);
+    for (const body of bodies) {
+      expect(body).not.toHaveProperty('temperature');
+      expect(body.max_tokens).toBe(16_000);
+    }
+  });
+
+  it('keeps the existing limits for other models', async () => {
+    const bodies = mockAnthropic('claude-3-5-haiku-latest', reply);
+    await callLLM('system', 'user');
+    expect(bodies[0]).toMatchObject({ temperature: 0.1, max_tokens: 1024 });
+  });
+
+  it('throws on a refusal so callers use their fallback', async () => {
+    mockAnthropic('claude-opus-5-6', { content: [], stop_reason: 'refusal' });
+    await expect(callLLM('system', 'user')).rejects.toThrow(/refusal/);
+  });
+});

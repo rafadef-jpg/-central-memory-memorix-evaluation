@@ -165,6 +165,23 @@ export type AnthropicThinkingDisplay = "summarized" | "omitted";
 const FINE_GRAINED_TOOL_STREAMING_BETA = "fine-grained-tool-streaming-2025-05-14";
 const INTERLEAVED_THINKING_BETA = "interleaved-thinking-2025-05-14";
 
+const THINKING_BINDING_CONTROLS_BETA = "thinking-binding-controls-2026-08-01";
+
+/** Models that think on every request and reject `thinking.type: "disabled"`, such as Claude Opus 5.6. */
+function isThinkingAlwaysOn(model: Model<"anthropic-messages">): boolean {
+	return model.compat?.forceAdaptiveThinking === true && model.thinkingLevelMap?.off === null;
+}
+
+/**
+ * These models also return a 400 when a thinking block is replayed after the
+ * system prompt, tools or an earlier message changed. memcode rebuilds its
+ * system prompt (date, tools, model) and compacts history, so ask the API to
+ * drop the affected blocks instead. Only sent where the beta header is sent.
+ */
+function usesThinkingBindingControls(model: Model<"anthropic-messages">): boolean {
+	return model.provider === "anthropic" && isThinkingAlwaysOn(model);
+}
+
 function getAnthropicCompat(
 	model: Model<"anthropic-messages">,
 ): Required<Omit<AnthropicMessagesCompat, "forceAdaptiveThinking">> {
@@ -800,6 +817,9 @@ function createClient(
 	if (needsInterleavedBeta) {
 		betaFeatures.push(INTERLEAVED_THINKING_BETA);
 	}
+	if (usesThinkingBindingControls(model)) {
+		betaFeatures.push(THINKING_BINDING_CONTROLS_BETA);
+	}
 
 	if (model.provider === "cloudflare-ai-gateway") {
 		const client = new Anthropic({
@@ -975,7 +995,19 @@ function buildParams(
 				};
 			}
 		} else if (options?.thinkingEnabled === false) {
-			params.thinking = { type: "disabled" };
+			if (isThinkingAlwaysOn(model)) {
+				// Thinking can't be turned off, so use the least of it and hide it.
+				params.thinking = { type: "adaptive", display: "omitted" };
+				params.output_config = { effort: "low" };
+			} else {
+				params.thinking = { type: "disabled" };
+			}
+		}
+		if (params.thinking?.type === "adaptive" && usesThinkingBindingControls(model) && !options?.client) {
+			// The Anthropic SDK types don't include this beta field yet.
+			(params.thinking as unknown as Record<string, unknown>).block_binding = {
+				prefix_mismatch_behavior: "drop_block",
+			};
 		}
 	}
 
@@ -1083,7 +1115,13 @@ function convertMessages(
 						});
 						continue;
 					}
-					if (block.thinking.trim().length === 0) continue;
+					if (block.thinking.trim().length === 0) {
+						// Empty but signed blocks are part of the history these models check.
+						if (isThinkingAlwaysOn(model) && block.thinkingSignature) {
+							blocks.push({ type: "thinking", thinking: "", signature: block.thinkingSignature });
+						}
+						continue;
+					}
 					// If thinking signature is missing/empty (e.g., from aborted stream),
 					// convert to plain text for Anthropic. Some compatible providers emit
 					// and accept empty signatures, so let marked models preserve the block.

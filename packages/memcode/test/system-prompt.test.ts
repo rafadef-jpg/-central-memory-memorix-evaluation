@@ -2,6 +2,17 @@ import { describe, expect, test } from "vitest";
 import { buildSystemPrompt } from "../src/core/system-prompt.ts";
 
 describe("buildSystemPrompt", () => {
+	test("asks for a plan, faster commands and fewer check-ins", () => {
+		const base = { contextFiles: [], skills: [], cwd: process.cwd() };
+		const prompt = buildSystemPrompt(base);
+		expect(prompt).toContain("tell the user in a sentence or two what you plan to do");
+		expect(prompt).toContain("Make slow commands finish sooner");
+		expect(prompt).toContain("Treat warnings from other agents");
+
+		const noShell = buildSystemPrompt({ ...base, selectedTools: ["read"] });
+		expect(noShell).not.toContain("Make slow commands finish sooner");
+	});
+
 	describe("empty tools", () => {
 		test("shows (none) for empty tools list", () => {
 			const prompt = buildSystemPrompt({

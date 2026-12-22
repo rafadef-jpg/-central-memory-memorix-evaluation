@@ -139,6 +139,59 @@ describe("Anthropic thinking disable payload", () => {
 		expect(payload.output_config).toEqual({ effort: "high" });
 	});
 
+	it("never sends thinking.type=disabled for Claude Opus 5.6", async () => {
+		const payload = await capturePayload(getModel("anthropic", "claude-opus-5-6"), { temperature: 0 });
+
+		expect(payload.thinking).toEqual({
+			type: "adaptive",
+			display: "omitted",
+			block_binding: { prefix_mismatch_behavior: "drop_block" },
+		});
+		expect(payload.output_config).toEqual({ effort: "low" });
+		expect(payload).not.toHaveProperty("temperature");
+	});
+
+	it("replays empty signed thinking blocks for Claude Opus 5.6", async () => {
+		const model = getModel("anthropic", "claude-opus-5-6");
+		let messages: Array<{ role: string; content: unknown }> = [];
+		const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 };
+		const s = streamSimple(
+			{ ...model, baseUrl: "http://127.0.0.1:9" },
+			{
+				messages: [
+					{ role: "user", content: "Hello", timestamp: 1 },
+					{
+						role: "assistant",
+						content: [
+							{ type: "thinking", thinking: "", thinkingSignature: "sig" },
+							{ type: "text", text: "Hi" },
+						],
+						api: model.api,
+						provider: model.provider,
+						model: model.id,
+						usage: { ...usage, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+						stopReason: "stop",
+						timestamp: 2,
+					},
+					{ role: "user", content: "Again", timestamp: 3 },
+				],
+			},
+			{
+				apiKey: "fake-key",
+				onPayload: (payload) => {
+					messages = (payload as { messages: typeof messages }).messages;
+					throw new PayloadCaptured();
+				},
+			},
+		);
+		await s.result();
+
+		expect(messages[1].content).toEqual([
+			{ type: "thinking", thinking: "", signature: "sig" },
+			{ type: "text", text: "Hi" },
+		]);
+	});
+
 	it("maps xhigh reasoning to effort=xhigh for Claude Opus 4.8", async () => {
 		const payload = await capturePayload(getModel("anthropic", "claude-opus-4-8"), { reasoning: "xhigh" });
 

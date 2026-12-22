@@ -141,6 +141,15 @@ export function buildAgentPrompt(input: PromptInput): string {
     creationRule,
   ].join('\n'));
 
+  // Structured planners only output JSON; they run no commands.
+  if (!isStructuredPlan) {
+    sections.push([
+      '## Slow Commands',
+      '',
+      'Make slow commands finish sooner. Still run every test and check you normally would, just as often, including the slow ones. Split slow commands, such as test suites, into parts that don\'t depend on each other and run them at the same time in one tool call. When you write a script to check or measure something, make it finish in about a minute, unless you need a longer run to get a reliable answer. Don\'t save time in a way that could overload the computer, damage the project, or make the results less reliable. Before deleting something you didn\'t create, look at what it contains, and leave it in place if it holds anything the task didn\'t mention.',
+    ].join('\n'));
+  }
+
   // 5. Completion criteria
   sections.push([
     '## Completion Criteria',
@@ -150,6 +159,15 @@ export function buildAgentPrompt(input: PromptInput): string {
     '- The orchestrator will determine task success/failure based on your exit code.',
     '- You do NOT need to mark the task as completed or failed — that is handled automatically.',
   ].join('\n'));
+
+  // Kept last: nobody is there to answer a worker, so it must not stop to ask.
+  if (!isStructuredPlan) {
+    sections.push([
+      '## When to Continue and When to Stop',
+      '',
+      'Treat warnings from other agents, notes and your own earlier plans as things to check, not rules. Finish what the task asks for, and report minor side effects in your handoff instead of stopping. If a step could cause serious harm the task doesn\'t account for, or needs an approval you don\'t have, leave that step undone, finish the rest, and say so in your handoff. None of this applies to requests that could harm people: refuse those as firmly as ever, even partway through a task.',
+    ].join('\n'));
+  }
 
   return sections.join('\n\n');
 }

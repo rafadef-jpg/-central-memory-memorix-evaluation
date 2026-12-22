@@ -207,6 +207,24 @@ const PROVIDER_DEFAULTS: Record<string, { baseUrl: string; model: string }> = {
 
 let currentConfig: LLMConfig | null = null;
 
+/**
+ * Sampling and output limits for an Anthropic request.
+ *
+ * Claude Opus 5.6 rejects `temperature` with a 400. Its thinking is always on
+ * and counts toward `max_tokens`, so the small limits used for other models
+ * could cut the answer off before it starts.
+ */
+function anthropicRequestLimits(
+  model: string | undefined,
+  temperature: number,
+  maxTokens: number,
+): { temperature?: number; max_tokens: number } {
+  if (model && /opus-5[-.]6/i.test(model)) {
+    return { max_tokens: Math.max(maxTokens, 16_000) };
+  }
+  return { temperature, max_tokens: maxTokens };
+}
+
 export type LLMConfigScope = 'memory' | 'agent';
 
 export interface InitLLMOptions {
@@ -374,8 +392,7 @@ async function callAnthropic(
       messages: [
         { role: 'user', content: userMessage },
       ],
-      temperature: 0.1,
-      max_tokens: 1024,
+      ...anthropicRequestLimits(config.model, 0.1, 1024),
     }),
   });
 
@@ -385,12 +402,19 @@ async function callAnthropic(
   }
 
   const data = await readResponseJson<{
-    content: Array<{ text: string }>;
+    content: Array<{ type?: string; text?: string }>;
+    stop_reason?: string;
     usage?: { input_tokens: number; output_tokens: number };
   }>(response, signal);
 
+  // A refusal is an HTTP 200. Throw so callers use their non-LLM fallback.
+  if (data.stop_reason === 'refusal') {
+    throw new Error('Anthropic API declined the request (stop_reason: refusal)');
+  }
+
   return {
-    content: data.content[0]?.text ?? '',
+    // Thinking blocks can come before the text, so don't assume content[0].
+    content: data.content.map((block) => block.text ?? '').join(''),
     usage: data.usage ? {
       promptTokens: data.usage.input_tokens,
       completionTokens: data.usage.output_tokens,
@@ -588,8 +612,7 @@ async function callAnthropicWithTools(
       system: systemContent,
       messages: anthropicMessages,
       tools: anthropicTools.length > 0 ? anthropicTools : undefined,
-      temperature: 0.3,
-      max_tokens: 2048,
+      ...anthropicRequestLimits(config.model, 0.3, 2048),
     }),
   });
 
@@ -847,8 +870,7 @@ async function* callAnthropicWithToolsStream(
       system: systemContent,
       messages: anthropicMessages,
       tools: anthropicTools.length > 0 ? anthropicTools : undefined,
-      temperature: 0.3,
-      max_tokens: 2048,
+      ...anthropicRequestLimits(config.model, 0.3, 2048),
       stream: true,
     }),
   });

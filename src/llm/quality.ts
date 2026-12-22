@@ -24,16 +24,17 @@ Compress the given narrative while preserving ALL technical facts and reasoning.
 Rules:
 - Remove: filler words, debugging journey, repeated info already in facts
 - Keep: specific values, file paths, error messages, version numbers, config keys, causal relationships, design reasoning
-- Merge related points into dense sentences
+- Merge related points, but write complete, grammatical sentences that read clearly on their own
+- Write in the same language as the input
 - If facts are provided separately, do NOT repeat them in the compressed narrative
 - Output the compressed text ONLY, no explanation or wrapper
 
 Examples:
 Input: "我在调试过程中发现JWT token的refresh机制存在问题，具体来说是因为服务端没有实现自动续签，导致用户在24小时后会遇到静默的认证失败，之前我一直以为是网络问题但后来排查发现是token过期了"
-Output: "JWT refresh无自动续签→24h后静默认证失败（非网络问题）"
+Output: "JWT token的refresh机制没有实现服务端自动续签，因此用户在24小时后会遇到静默的认证失败。原因是token过期，不是网络问题。"
 
 Input: "Final deployment model for shadcn-blog is stable: GitHub Actions build locally, SCP artifacts to VPS, systemd manages the process. Docker was considered but rejected due to complexity overhead for a simple blog. The whole pipeline takes about 2 minutes from push to live."
-Output: "shadcn-blog部署: GH Actions构建→SCP到VPS→systemd管理, 弃Docker(复杂度过高), push到上线~2min"`;
+Output: "shadcn-blog deploys by building in GitHub Actions, copying artifacts to the VPS over SCP, and running under systemd. Docker was rejected as too complex for a simple blog. Push to live takes about 2 minutes."`;
 
 /** Gentler prompt for high-value types where reasoning context matters */
 const COMPRESS_PROMPT_GENTLE = `You are a memory compression engine for a coding assistant.

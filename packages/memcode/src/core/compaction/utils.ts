@@ -2,8 +2,8 @@
  * Shared utilities for compaction and branch summarization.
  */
 
-import type { AgentMessage } from "@memorix/agent-core";
-import type { Message } from "@memorix/ai";
+import type { AgentMessage, ThinkingLevel } from "@memorix/agent-core";
+import type { Message, Model } from "@memorix/ai";
 
 // ============================================================================
 // File Operation Tracking
@@ -164,6 +164,21 @@ export function serializeConversation(messages: Message[]): string {
 // ============================================================================
 // Summarization System Prompt
 // ============================================================================
+
+/**
+ * Output limit for a summary request.
+ *
+ * Claude Opus 5.6 always thinks, thinking counts toward the limit, and its
+ * summaries run long, so a small limit can return a cut-off or empty summary.
+ */
+export function getSummaryMaxTokens(model: Model<any>, requested: number, thinkingLevel?: ThinkingLevel): number {
+	const thinkingAlwaysOn = model.api === "anthropic-messages" && model.thinkingLevelMap?.off === null;
+	const floor = thinkingAlwaysOn ? (thinkingLevel === "xhigh" ? 64000 : 16000) : 0;
+	return Math.min(
+		Math.max(Math.floor(requested), floor),
+		model.maxTokens > 0 ? model.maxTokens : Number.POSITIVE_INFINITY,
+	);
+}
 
 export const SUMMARIZATION_SYSTEM_PROMPT = `You are a context summarization assistant. Your task is to read a conversation between a user and an AI assistant, then produce a structured summary following the exact format specified.
 

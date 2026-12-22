@@ -23,6 +23,21 @@ function makeTask(overrides?: Partial<TeamTaskRow>): TeamTaskRow {
 }
 
 describe('buildAgentPrompt', () => {
+  it('adds slow-command and check-in guidance except for JSON-only planners', () => {
+    const base = { handoffs: [], agentId: 'a', projectId: 'p', projectDir: '/tmp/p' };
+    const worker = buildAgentPrompt({ ...base, task: makeTask() });
+    expect(worker).toContain('## Slow Commands');
+    expect(worker).toContain('## When to Continue and When to Stop');
+
+    const planner = buildAgentPrompt({
+      ...base,
+      task: makeTask({ metadata: JSON.stringify({ pipelineId: 'x', autonomous: true, plannerType: 'plan' }) }),
+    });
+    expect(planner).toContain('output ONLY the structured JSON plan');
+    expect(planner).not.toContain('## Slow Commands');
+    expect(planner).not.toContain('## When to Continue and When to Stop');
+  });
+
   it('should include task description and coordinator ID (not as worker identity)', () => {
     const prompt = buildAgentPrompt({
       task: makeTask(),

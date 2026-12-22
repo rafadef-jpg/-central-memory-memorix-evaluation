@@ -44,6 +44,8 @@ export interface CostSummary {
 // ── Default Price Table ────────────────────────────────────────────
 
 const DEFAULT_PRICES: Record<string, ModelPrice> = {
+  // Verified 2026-12-10
+  'claude-opus-5-6': { inputPer1M: 4, outputPer1M: 20, cacheReadPer1M: 0.20, cacheWritePer1M: 5 },
   // Claude models — verified 2026-04-13 via Anthropic docs
   'claude-opus-4-6': { inputPer1M: 5, outputPer1M: 25, cacheReadPer1M: 0.50, cacheWritePer1M: 6.25 },
   'claude-sonnet-4-6': { inputPer1M: 3, outputPer1M: 15, cacheReadPer1M: 0.30, cacheWritePer1M: 3.75 },
